@@ -213,9 +213,13 @@ namespace eclipse::gui {
 
     void Engine::setRenderer(RendererType type) {
         // technical debt: think about how to better handle renderer switching
+#ifdef GEODE_IS_ANDROID
+        type = RendererType::ImGui;
+#else
         type = geode::getMod()->getSettingValue<std::string>("menu-style") == "ImGui"
             ? RendererType::ImGui
             : RendererType::Cocos2d;
+#endif
 
         auto tm = ThemeManager::get();
         if (m_renderer && type == m_renderer->getType()) return;
@@ -269,10 +273,8 @@ namespace eclipse::gui {
             }
         }
 
-        // If the tab does not exist, create a new one.
         m_tabs.emplace_back(std::string(name), false);
 
-        // Make sure built-in tabs are sorted in a specific way and come first
         static constexpr std::array<std::string_view, 11> builtInTabs = {
             "tab.global", "tab.level", "tab.bypass", "tab.player", "tab.bot", "tab.creator",
             "tab.labels", "tab.shortcuts", "tab.keybinds", "tab.interface", "tab.recorder"
@@ -291,10 +293,8 @@ namespace eclipse::gui {
             return a.getTitle() < b.getTitle();
         });
 
-        // tell the renderer to update the tabs if we're past the initialization stage
         if (m_initialized && m_renderer) m_renderer->updateTabs();
 
-        // find the tab again (now that we sorted them)
         return findTab(name);
     }
 

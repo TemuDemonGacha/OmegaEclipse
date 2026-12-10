@@ -28,32 +28,23 @@ static bool isTracingPopupOpen = false;
 
 void showTracingPopup() {
     using namespace eclipse;
-
     static auto _ = [] {
-        auto& keybind = keybinds::Manager::get()->addListener(
-            "debug.tracing",
-            [](auto evt) {
-                if (evt.down) {
-                    isTracingPopupOpen = !isTracingPopupOpen;
-
-                    if (auto imgui = gui::imgui::ImGuiRenderer::get())
-                        imgui->refreshDisplayState();
-                }
+        auto& keybind = keybinds::Manager::get()->addListener("debug.tracing", [](auto evt) {
+            if (evt.down) {
+                isTracingPopupOpen = !isTracingPopupOpen;
+                if (auto imgui = gui::imgui::ImGuiRenderer::get())
+                    imgui->refreshDisplayState();
             }
-        );
-
+        });
         keybind.setKey(keybinds::Keys::F3);
         return 0;
     }();
 
-    if (!isTracingPopupOpen)
-        return;
+    if (!isTracingPopupOpen) return;
 
     if (ImGui::Begin("Profiler", &isTracingPopupOpen)) {
         auto& tabs = debug::Profiler::getTimes();
-
         ImGui::Text("Total profilers: %zu", tabs.size());
-
         if (ImGui::BeginTabBar("TracingTabs")) {
             for (auto const& [tab, data] : tabs) {
                 auto ind = tab.find_first_of(')');
@@ -61,7 +52,6 @@ void showTracingPopup() {
 
                 if (ImGui::BeginTabItem(name.c_str())) {
                     ImGui::Text("Function: %s", name.c_str());
-
                     auto filename = tab.substr(1, ind);
                     ImGui::Text("File: %s", filename.c_str());
 
@@ -73,55 +63,32 @@ void showTracingPopup() {
 
                     std::vector<float> times;
                     times.reserve(data.size());
-
                     auto it = data.begin();
                     float minTime = *it;
                     float maxTime = *it;
-
                     while (it != data.end()) {
                         times.push_back(*it);
-
-                        if (*it < minTime)
-                            minTime = *it;
-
-                        if (*it > maxTime)
-                            maxTime = *it;
-
+                        if (*it < minTime) minTime = *it;
+                        if (*it > maxTime) maxTime = *it;
                         ++it;
                     }
 
                     auto availableSize = ImGui::GetContentRegionAvail();
+                    ImGui::PlotLines("##graph", times.data(), times.size(), 0, nullptr, minTime, maxTime, ImVec2(availableSize.x, 100));
 
-                    ImGui::PlotLines(
-                        "##graph",
-                        times.data(),
-                        times.size(),
-                        0,
-                        nullptr,
-                        minTime,
-                        maxTime,
-                        ImVec2(availableSize.x, 100)
-                    );
-
-                    ImGui::Text(
-                        "Average: %.3f us",
-                        debug::Profiler::averageTimeFor(tab) / 1000.f
-                    );
+                    ImGui::Text("Average: %.3f us", debug::Profiler::averageTimeFor(tab) / 1000.f);
 
                     ImGui::EndTabItem();
                 }
             }
-
             ImGui::EndTabBar();
         }
     }
-
     ImGui::End();
 }
 #endif
 
 namespace eclipse::gui::imgui {
-
     bool ImGuiRenderer::s_initialized = false;
 
     std::string_view FontManager::FontMetadata::getName() const {
@@ -129,8 +96,7 @@ namespace eclipse::gui::imgui {
     }
 
     ImFont* FontManager::FontMetadata::get() {
-        if (m_font)
-            return m_font;
+        if (m_font) return m_font;
 
         this->load();
         return m_font;
@@ -142,47 +108,26 @@ namespace eclipse::gui::imgui {
             0x0100, 0x017F,
             0,
         };
-
         return &ranges[0];
     }
 
     ImWchar const* getGlyphRange(i18n::GlyphRange range) {
         switch (range) {
-            case i18n::GlyphRange::Greek:
-                return ImGui::GetIO().Fonts->GetGlyphRangesGreek();
-
-            case i18n::GlyphRange::Korean:
-                return ImGui::GetIO().Fonts->GetGlyphRangesKorean();
-
-            case i18n::GlyphRange::Japanese:
-                return ImGui::GetIO().Fonts->GetGlyphRangesJapanese();
-
-            case i18n::GlyphRange::ChineseFull:
-                return ImGui::GetIO().Fonts->GetGlyphRangesChineseFull();
-
-            case i18n::GlyphRange::ChineseSimplified:
-                return ImGui::GetIO().Fonts->GetGlyphRangesChineseSimplifiedCommon();
-
-            case i18n::GlyphRange::Cyrillic:
-                return ImGui::GetIO().Fonts->GetGlyphRangesCyrillic();
-
-            case i18n::GlyphRange::Thai:
-                return ImGui::GetIO().Fonts->GetGlyphRangesThai();
-
-            case i18n::GlyphRange::Vietnamese:
-                return ImGui::GetIO().Fonts->GetGlyphRangesVietnamese();
-
-            default:
-                return getDefaultRange();
+            case i18n::GlyphRange::Greek: return ImGui::GetIO().Fonts->GetGlyphRangesGreek();
+            case i18n::GlyphRange::Korean: return ImGui::GetIO().Fonts->GetGlyphRangesKorean();
+            case i18n::GlyphRange::Japanese: return ImGui::GetIO().Fonts->GetGlyphRangesJapanese();
+            case i18n::GlyphRange::ChineseFull: return ImGui::GetIO().Fonts->GetGlyphRangesChineseFull();
+            case i18n::GlyphRange::ChineseSimplified: return ImGui::GetIO().Fonts->GetGlyphRangesChineseSimplifiedCommon();
+            case i18n::GlyphRange::Cyrillic: return ImGui::GetIO().Fonts->GetGlyphRangesCyrillic();
+            case i18n::GlyphRange::Thai: return ImGui::GetIO().Fonts->GetGlyphRangesThai();
+            case i18n::GlyphRange::Vietnamese: return ImGui::GetIO().Fonts->GetGlyphRangesVietnamese();
+            default: return getDefaultRange();
         }
     }
 
     void FontManager::FontMetadata::load() {
-        auto fontSize =
-            ThemeManager::get()->getFontSize() * DEFAULT_SCALE;
-
+        auto fontSize = ThemeManager::get()->getFontSize() * DEFAULT_SCALE;
         std::ifstream file(m_path.c_str(), std::ios::binary);
-
         if (!file.is_open()) {
             geode::log::error("Failed to open font file: {}", m_path);
             return;
@@ -191,82 +136,51 @@ namespace eclipse::gui::imgui {
         file.seekg(0, std::ios::end);
         auto size = file.tellg();
         file.seekg(0, std::ios::beg);
-
         if (size <= 0) {
             geode::log::error("Font file is empty: {}", m_path);
             return;
         }
 
         auto data = new uint8_t[size];
-
         file.read(reinterpret_cast<char*>(data), size);
-
         if (!file) {
             geode::log::error("Failed to read font file: {}", m_path);
             delete[] data;
             return;
         }
-
         file.close();
 
         m_font = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
-            data,
-            size,
-            fontSize,
-            nullptr,
-            getGlyphRange(i18n::getRequiredGlyphRanges())
+            data, size, fontSize,
+            nullptr, getGlyphRange(i18n::getRequiredGlyphRanges())
         );
     }
 
     FontManager* FontManager::get() {
         auto imgui = ImGuiRenderer::get();
-
-        return imgui
-            ? &imgui->getFontManager()
-            : nullptr;
+        return imgui ? &imgui->getFontManager() : nullptr;
     }
 
-    std::vector<FontManager::FontMetadata>
-    FontManager::fetchAvailableFonts() {
+    std::vector<FontManager::FontMetadata> FontManager::fetchAvailableFonts() {
         std::vector<FontMetadata> result;
-
         auto globFonts = [&](asp::fs::PathView path) {
             auto res = asp::fs::createDirAll(path);
-
             if (!res) {
-                geode::log::warn(
-                    "Failed to create fonts directory {}: {}",
-                    path,
-                    res.unwrapErr()
-                );
+                geode::log::warn("Failed to create fonts directory {}: {}", path, res.unwrapErr());
                 return;
             }
 
             auto iterRes = asp::fs::iterDir(path);
-
             if (!iterRes) {
-                geode::log::warn(
-                    "Failed to list fonts in {}: {}",
-                    path,
-                    iterRes.unwrapErr()
-                );
+                geode::log::warn("Failed to list fonts in {}: {}", path, iterRes.unwrapErr());
                 return;
             }
 
             for (auto entry : iterRes.unwrap()) {
-                if (entry.isErr())
-                    continue;
-
-                if (entry.unwrap().path.extension() != "ttf")
-                    continue;
-
+                if (entry.isErr()) continue;
+                if (entry.unwrap().path.extension() != "ttf") continue;
                 auto filename = entry.unwrap().path.stem().value();
-
-                FontMetadata font{
-                    std::string(filename),
-                    entry.unwrap().path
-                };
-
+                FontMetadata font{std::string(filename), entry.unwrap().path};
                 result.push_back(std::move(font));
             }
         };
@@ -281,26 +195,23 @@ namespace eclipse::gui::imgui {
         m_availableFonts = fetchAvailableFonts();
     }
 
-    std::vector<FontManager::FontMetadata> const&
-    FontManager::getAvailableFonts() {
+    std::vector<FontManager::FontMetadata> const& FontManager::getAvailableFonts() {
         return m_availableFonts;
     }
 
     void FontManager::init() {
         this->fetchFonts();
 
-        for (auto& font : m_availableFonts)
+        for (auto& font : m_availableFonts) {
             font.load();
+        }
 
         this->setFont(ThemeManager::get()->getSelectedFont());
     }
 
     void FontManager::setFont(std::string_view name) {
         if (m_availableFonts.empty()) {
-            geode::log::warn(
-                "Tried to select a non-existent font: {}",
-                name
-            );
+            geode::log::warn("Tried to select a non-existent font: {}", name);
             return;
         }
 
@@ -316,14 +227,14 @@ namespace eclipse::gui::imgui {
     }
 
     void ImGuiRenderer::init() {
-        if (s_initialized)
-            return;
+        if (s_initialized) return;
 
-#ifdef GEODE_IS_ANDROID
-        setLayoutMode(LayoutMode::Panel);
-#else
+        // Android uses the PC Tabbed layout.
+        #ifdef GEODE_IS_ANDROID
+        setLayoutMode(LayoutMode::Tabbed);
+        #else
         setLayoutMode(ThemeManager::get()->getLayoutMode());
-#endif
+        #endif
 
         setComponentTheme(ThemeManager::get()->getComponentTheme());
 
@@ -331,33 +242,18 @@ namespace eclipse::gui::imgui {
             .setup([this] {
                 auto& io = ImGui::GetIO();
                 auto& style = ImGui::GetStyle();
-
                 io.IniFilename = nullptr;
                 io.ConfigErrorRecoveryEnableTooltip = false;
                 io.ConfigErrorRecoveryEnableDebugLog = false;
-
                 style.DisplaySafeAreaPadding = ImVec2(0, 0);
-
-                if (m_theme)
-                    m_theme->init();
-
+                if (m_theme) m_theme->init();
                 m_fontManager.init();
             })
             .draw([this] {
-                if (!s_initialized)
-                    return;
+                if (!s_initialized) return;
 
-#ifdef GEODE_IS_ANDROID
-                ImGuiCocos::get().setInputMode(
-                    m_isOpened
-                        ? ImGuiCocos::InputMode::Blocking
-                        : ImGuiCocos::InputMode::Default
-                );
-#else
-                ImGuiCocos::get().setInputMode(
-                    ImGuiCocos::InputMode::Default
-                );
-#endif
+                // Keep the default input mode for Android touch compatibility.
+                ImGuiCocos::get().setInputMode(ImGuiCocos::InputMode::Default);
 
                 draw();
                 drawFinished();
@@ -367,29 +263,22 @@ namespace eclipse::gui::imgui {
     }
 
     void ImGuiRenderer::updateTabs() {
-        if (m_layout)
-            m_layout->init();
+        if (m_layout) m_layout->init();
     }
 
     void ImGuiRenderer::draw() {
         auto scale = ImGui::GetIO().DisplaySize.x / 1920.f;
-
         config::setTemp("ui.scale", scale);
 
+        bool wantVisible = m_isOpened;
+
         m_insideDraw = true;
-
-        if (m_theme)
-            m_theme->update();
-
-        if (m_layout)
-            m_layout->draw();
-
+        if (m_theme) m_theme->update();
+        if (m_layout) m_layout->draw();
         renderPopups();
-
-#ifdef ECLIPSE_DEBUG_BUILD
+        #ifdef ECLIPSE_DEBUG_BUILD
         showTracingPopup();
-#endif
-
+        #endif
         m_insideDraw = false;
         setLayoutMode(m_queuedMode);
     }
@@ -399,7 +288,6 @@ namespace eclipse::gui::imgui {
 
         utils::updateCursorState(m_isOpened);
         m_layout->toggle(m_isOpened);
-
         refreshDisplayState();
     }
 
@@ -407,8 +295,7 @@ namespace eclipse::gui::imgui {
         return m_isOpened;
     }
 
-    std::unique_ptr<Layout> const&
-    ImGuiRenderer::getLayout() const {
+    std::unique_ptr<Layout> const& ImGuiRenderer::getLayout() const {
         return m_layout;
     }
 
@@ -418,9 +305,7 @@ namespace eclipse::gui::imgui {
     }
 
     void ImGuiRenderer::setLayoutMode(LayoutMode mode) {
-        if (m_layout && m_layout->getMode() == mode)
-            return;
-
+        if (m_layout && m_layout->getMode() == mode) return;
         if (m_insideDraw) {
             m_queuedMode = mode;
             return;
@@ -430,80 +315,61 @@ namespace eclipse::gui::imgui {
             case LayoutMode::Tabbed:
                 m_layout = std::make_unique<TabbedLayout>();
                 break;
-
             case LayoutMode::Panel:
                 m_layout = std::make_unique<PanelLayout>();
                 break;
-
             case LayoutMode::Sidebar:
                 m_layout = std::make_unique<SidebarLayout>();
                 break;
         }
 
         m_layout->init();
-
-        if (s_initialized)
-            m_layout->toggle(m_isOpened);
-
+        if (s_initialized) m_layout->toggle(m_isOpened);
         m_queuedMode = mode;
     }
 
     void ImGuiRenderer::setComponentTheme(ComponentTheme theme) {
         auto tm = ThemeManager::get();
-
-        if (m_theme && theme == m_theme->getTheme())
-            return;
+        if (m_theme && theme == m_theme->getTheme()) return;
 
         switch (theme) {
             case ComponentTheme::ImGui:
                 m_theme = &themes::DEFAULT_THEME;
                 break;
-
             case ComponentTheme::MegaHack:
             default:
                 m_theme = &themes::MEGAHACK_THEME;
                 break;
-
             case ComponentTheme::MegaOverlay:
                 m_theme = &themes::MEGAOVERLAY_THEME;
                 break;
-
             case ComponentTheme::Gruvbox:
                 m_theme = &themes::GRUVBOX_THEME;
                 break;
-
             case ComponentTheme::OpenHack:
                 m_theme = &themes::OPENHACK_THEME;
                 break;
         }
 
-        if (s_initialized)
-            m_theme->init();
+        if (s_initialized) m_theme->init();
     }
 
     void ImGuiRenderer::visitComponent(Component* component) const {
-        if (!m_theme)
-            return;
-
+        if (!m_theme) return;
         component->onUpdate();
         m_theme->visit(component);
     }
 
     bool ImGuiRenderer::beginWindow(std::string const& title) const {
         if (!m_theme) {
-            geode::log::error(
-                "beginWindow called without initialized theme"
-            );
+            geode::log::error("beginWindow called without initialized theme");
             return false;
         }
-
         return m_theme->beginWindow(title);
     }
 
     void ImGuiRenderer::endWindow() const {
-        if (!m_theme)
-            return;
-
+        if (!m_theme) return;
         m_theme->endWindow();
     }
 
@@ -521,9 +387,9 @@ namespace eclipse::gui::imgui {
     }
 
     void ImGuiRenderer::drawFinished() {
-        for (auto& f : m_runAfterDrawingQueue)
+        for (auto& f : m_runAfterDrawingQueue) {
             f();
-
+        }
         m_runAfterDrawingQueue.clear();
         refreshDisplayState();
     }
@@ -531,12 +397,12 @@ namespace eclipse::gui::imgui {
     void TextCentered(std::string const& text) {
         float win_width = ImGui::GetWindowSize().x;
         float text_width = ImGui::CalcTextSize(text.c_str()).x;
-
         float text_indentation = (win_width - text_width) * 0.5f;
         float min_indentation = 20.0f;
 
-        if (text_indentation <= min_indentation)
+        if (text_indentation <= min_indentation) {
             text_indentation = min_indentation;
+        }
 
         ImGui::SameLine(text_indentation);
         ImGui::PushTextWrapPos(win_width - text_indentation);
@@ -548,37 +414,22 @@ namespace eclipse::gui::imgui {
         std::vector<Popup*> toRemove;
 
         auto scale = ThemeManager::get()->getGlobalScale();
-
         constexpr float MIN_POPUP_WIDTH = 400.f;
         constexpr float MAX_POPUP_WIDTH = 600.f;
         constexpr float MIN_POPUP_HEIGHT = 1.f;
         constexpr float MAX_POPUP_HEIGHT = 800.f;
 
         for (auto& popup : m_popups) {
-            auto popupName = fmt::format(
-                "{}##{}",
-                popup.getTitle(),
-                popup.getId()
-            );
-
+            auto popupName = fmt::format("{}##{}", popup.getTitle(), popup.getId());
             bool isOpen = false;
 
-            ImGui::OpenPopup(
-                popupName.c_str(),
-                ImGuiPopupFlags_NoOpenOverExistingPopup |
-                ImGuiPopupFlags_NoOpenOverItems
-            );
-
+            ImGui::OpenPopup(popupName.c_str(), ImGuiPopupFlags_NoOpenOverExistingPopup | ImGuiPopupFlags_NoOpenOverItems);
             ImGui::SetNextWindowSizeConstraints(
                 {MIN_POPUP_WIDTH * scale, MIN_POPUP_HEIGHT * scale},
                 {MAX_POPUP_WIDTH * scale, MAX_POPUP_HEIGHT * scale}
             );
 
-            if (ImGui::BeginPopupModal(
-                popupName.c_str(),
-                nullptr,
-                ImGuiWindowFlags_AlwaysAutoResize
-            )) {
+            if (ImGui::BeginPopupModal(popupName.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
                 isOpen = true;
 
                 if (!popup.isPrompt()) {
@@ -599,35 +450,19 @@ namespace eclipse::gui::imgui {
                     }
                 } else {
                     TextCentered(popup.getMessage());
-
-                    ImGui::PushItemWidth(
-                        ImGui::GetWindowWidth() - 20
-                    );
-
-                    ImGui::InputText(
-                        "##prompt",
-                        &popup.getPromptValue()
-                    );
-
+                    ImGui::PushItemWidth(ImGui::GetWindowWidth() - 20);
+                    ImGui::InputText("##prompt", &popup.getPromptValue());
                     ImGui::PopItemWidth();
 
                     if (m_theme->button(popup.getButton1(), false)) {
-                        popup.getPromptCallback()(
-                            true,
-                            popup.getPromptValue()
-                        );
-
+                        popup.getPromptCallback()(true, popup.getPromptValue());
                         toRemove.push_back(&popup);
                         ImGui::CloseCurrentPopup();
                     }
 
                     if (!popup.getButton2().empty()) {
                         if (m_theme->button(popup.getButton2(), false)) {
-                            popup.getPromptCallback()(
-                                false,
-                                popup.getPromptValue()
-                            );
-
+                            popup.getPromptCallback()(false, popup.getPromptValue());
                             toRemove.push_back(&popup);
                             ImGui::CloseCurrentPopup();
                         }
@@ -637,39 +472,28 @@ namespace eclipse::gui::imgui {
                 ImGui::EndPopup();
             }
 
-            if (!isOpen)
+            if (!isOpen) {
                 toRemove.push_back(&popup);
+            }
         }
 
-        m_popups.erase(
-            std::ranges::remove_if(
-                m_popups,
-                [&](Popup const& p) {
-                    for (auto* r : toRemove) {
-                        if (r->getId() == p.getId())
-                            return true;
-                    }
-
-                    return false;
-                }
-            ).begin(),
-            m_popups.end()
-        );
+        m_popups.erase(std::ranges::remove_if(m_popups, [&](Popup const& p) {
+            for (auto* r : toRemove) {
+                if (r->getId() == p.getId()) return true;
+            }
+            return false;
+        }).begin(), m_popups.end());
     }
 
     void ImGuiRenderer::refreshDisplayState() const {
         bool wantVisible = m_isOpened;
-
-        if (m_layout)
-            wantVisible |= m_layout->wantStayVisible();
-
+        if (m_layout) wantVisible |= m_layout->wantStayVisible();
         wantVisible |= !m_popups.empty();
 
-#ifdef ECLIPSE_DEBUG_BUILD
+        #ifdef ECLIPSE_DEBUG_BUILD
         wantVisible |= isTracingPopupOpen;
-#endif
+        #endif
 
         ImGuiCocos::get().setVisible(wantVisible);
     }
-
 }
