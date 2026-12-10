@@ -1,9 +1,11 @@
+
 #include <modules/config/config.hpp>
 #include <modules/gui/gui.hpp>
 #include <modules/gui/components/float-toggle.hpp>
 #include <modules/hack/hack.hpp>
 
-#ifdef GEODE_IS_DESKTOP
+#if defined(GEODE_IS_DESKTOP) || defined(GEODE_IS_ANDROID)
+
 constexpr float MIN_FPS = 10.f;
 constexpr float MAX_FPS = 100000.f;
 
@@ -12,107 +14,180 @@ constexpr float MAX_FPS = 100000.f;
 #endif
 
 namespace eclipse::hacks::Global {
+
     class $hack(FPSBypass) {
     public:
-        #ifdef GEODE_IS_WINDOWS
+
+#ifdef GEODE_IS_WINDOWS
+
         static void updateRefreshRate() {
             auto* gm = utils::get<GameManager>();
 
-            // store settings
-            bool fpsBypassEnabled = config::get<bool>("global.fpsbypass.toggle", false);
-            auto fpsBypassValue = config::get<float>("global.fpsbypass", gm->m_customFPSTarget);
-            float actualFPS = std::clamp(fpsBypassValue, MIN_FPS, MAX_FPS); // sometimes the value can be 0
-            gm->setGameVariable(GameVar::UnlockFPS, fpsBypassEnabled);
+            bool enabled = config::get<bool>(
+                "global.fpsbypass.toggle", false
+            );
+
+            float value = config::get<float>(
+                "global.fpsbypass", gm->m_customFPSTarget
+            );
+
+            float actualFPS = std::clamp(value, MIN_FPS, MAX_FPS);
+
+            gm->setGameVariable(GameVar::UnlockFPS, enabled);
             gm->m_customFPSTarget = actualFPS;
 
-            // apply settings
-            float frameTime = 1.f / (fpsBypassEnabled ? actualFPS : 60.f);
+            float frameTime = 1.f / (enabled ? actualFPS : 60.f);
             utils::get<cocos2d::CCDirector>()->setAnimationInterval(frameTime);
         }
-        #else
-        static void updateRefreshRate() {
-            static auto sdl = geode::Loader::get()->getInstalledMod("zmx.sdl");
-            if (!sdl || !sdl->isLoaded()) return;
 
-            bool fpsBypassEnabled = config::get<bool>("global.fpsbypass.toggle", false);
-            auto fpsBypassValue = config::get<float>("global.fpsbypass", static_cast<float>(sdl->getSettingValue<int64_t>("framerate-limit")));
-            int actualFPS = static_cast<int>(std::clamp(fpsBypassValue, MIN_FPS, MAX_FPS)); // sometimes the value can be 0
-            sdl->setSettingValue("uncap-framerate", !fpsBypassEnabled);
+#else
+
+        static void updateRefreshRate() {
+            auto sdl = geode::Loader::get()->getInstalledMod("zmx.sdl");
+
+            if (!sdl || !sdl->isLoaded())
+                return;
+
+            bool enabled = config::get<bool>(
+                "global.fpsbypass.toggle", false
+            );
+
+            float value = config::get<float>(
+                "global.fpsbypass",
+                static_cast<float>(
+                    sdl->getSettingValue<int64_t>("framerate-limit")
+                )
+            );
+
+            int actualFPS = static_cast<int>(
+                std::clamp(value, MIN_FPS, MAX_FPS)
+            );
+
+            sdl->setSettingValue("uncap-framerate", !enabled);
             sdl->setSettingValue("framerate-limit", actualFPS);
         }
-        #endif
+
+#endif
 
         void init() override {
-            #ifdef GEODE_IS_MACOS
+#ifdef GEODE_IS_MACOS
             auto sdl = geode::Loader::get()->getInstalledMod("zmx.sdl");
-            if (!sdl || !sdl->shouldLoad()) return;
-            #endif
+
+            if (!sdl || !sdl->shouldLoad())
+                return;
+#endif
 
             auto tab = gui::MenuTab::find("tab.global");
-            tab->addFloatToggle("global.fpsbypass", "global.fpsbypass", MIN_FPS, MAX_FPS, "%.2f FPS")
-               ->handleKeybinds()
-               ->toggleCallback([GEODE_MACOS(sdl)] {
-                   if (config::get<bool>("global.fpsbypass.toggle", false)) {
-                       config::setTemp("global.vsync", false);
-                       #ifdef GEODE_IS_WINDOWS
-                       utils::get<GameManager>()->setGameVariable(GameVar::VerticalSync, false);
-                       utils::get<AppDelegate>()->toggleVerticalSync(false);
-                       #else
-                       if (sdl->isLoaded()) {
-                           sdl->setSettingValue("disable-vsync", true);
-                       }
-                       #endif
-                   }
-                   updateRefreshRate();
-               })
-               ->valueCallback([](float) { updateRefreshRate(); });
+
+            tab->addFloatToggle(
+                "global.fpsbypass",
+                "global.fpsbypass",
+                MIN_FPS,
+                MAX_FPS,
+                "%.2f FPS"
+            )
+            ->handleKeybinds()
+            ->toggleCallback([] {
+                if (config::get<bool>("global.fpsbypass.toggle", false)) {
+                    config::setTemp("global.vsync", false);
+
+#ifdef GEODE_IS_WINDOWS
+                    utils::get<GameManager>()->setGameVariable(
+                        GameVar::VerticalSync, false
+                    );
+
+                    utils::get<AppDelegate>()->toggleVerticalSync(false);
+#else
+                    auto sdl = geode::Loader::get()->getInstalledMod("zmx.sdl");
+
+                    if (sdl && sdl->isLoaded())
+                        sdl->setSettingValue("disable-vsync", true);
+#endif
+                }
+
+                updateRefreshRate();
+            })
+            ->valueCallback([](float) {
+                updateRefreshRate();
+            });
         }
 
         void lateInit() override {
-            #ifdef GEODE_IS_WINDOWS
+#ifdef GEODE_IS_WINDOWS
+
             auto* gm = utils::get<GameManager>();
-            auto fpsBypassEnabled = gm->getGameVariable(GameVar::UnlockFPS);
-            auto fpsBypassValue = gm->m_customFPSTarget;
-            if (fpsBypassValue == 0) // rare robtop bug
-                fpsBypassValue = 60.f;
-            config::set("global.fpsbypass", fpsBypassValue);
-            config::set("global.fpsbypass.toggle", fpsBypassEnabled);
-            #else
+
+            auto enabled = gm->getGameVariable(GameVar::UnlockFPS);
+            auto value = gm->m_customFPSTarget;
+
+            if (value == 0)
+                value = 60.f;
+
+            config::set("global.fpsbypass", value);
+            config::set("global.fpsbypass.toggle", enabled);
+
+#else
+
             auto sdl = geode::Loader::get()->getInstalledMod("zmx.sdl");
-            if (!sdl || !sdl->isLoaded()) return;
 
-            auto fpsBypassEnabled = !sdl->getSettingValue<bool>("uncap-framerate");
-            auto fpsBypassValue = sdl->getSettingValue<int64_t>("framerate-limit");
+            if (!sdl || !sdl->isLoaded())
+                return;
 
-            config::set("global.fpsbypass", static_cast<float>(fpsBypassValue));
-            config::set("global.fpsbypass.toggle", fpsBypassEnabled);
+            auto enabled = !sdl->getSettingValue<bool>("uncap-framerate");
+            auto value = sdl->getSettingValue<int64_t>("framerate-limit");
 
-            geode::listenForSettingChanges<bool>("uncap-framerate", [sdl](bool enabled) {
-                config::set("global.fpsbypass.toggle", !enabled);
-            }, sdl);
-            geode::listenForSettingChanges<int64_t>("framerate-limit", [](int64_t value) {
-                config::set("global.fpsbypass", static_cast<float>(value));
-            }, sdl);
-            #endif
+            config::set("global.fpsbypass", static_cast<float>(value));
+            config::set("global.fpsbypass.toggle", enabled);
+
+            geode::listenForSettingChanges<bool>(
+                "uncap-framerate",
+                [](bool enabled) {
+                    config::set("global.fpsbypass.toggle", !enabled);
+                },
+                sdl
+            );
+
+            geode::listenForSettingChanges<int64_t>(
+                "framerate-limit",
+                [](int64_t value) {
+                    config::set("global.fpsbypass", static_cast<float>(value));
+                },
+                sdl
+            );
+
+#endif
 
             updateRefreshRate();
         }
 
-        [[nodiscard]] const char* getId() const override { return "FPSBypass"; }
-        [[nodiscard]] int32_t getPriority() const override { return -15; }
+        [[nodiscard]] const char* getId() const override {
+            return "FPSBypass";
+        }
+
+        [[nodiscard]] int32_t getPriority() const override {
+            return -15;
+        }
     };
 
     REGISTER_HACK(FPSBypass)
 
-    #ifdef GEODE_IS_WINDOWS
+#ifdef GEODE_IS_WINDOWS
+
     class $modify(FPSBypassGMHook, GameManager) {
         void setGameVariable(char const* key, bool value) {
             GameManager::setGameVariable(key, value);
-            if (strcmp(key, GameVar::UnlockFPS) == 0 && value) {
+
+            if (
+                strcmp(key, GameVar::UnlockFPS) == 0 &&
+                value
+            ) {
                 if (this->getGameVariable(GameVar::VerticalSync)) {
                     config::setTemp("global.vsync", false);
-                    GameManager::setGameVariable(GameVar::VerticalSync, false);
-                    // extra safety if called before AppDelegate is ready
+
+                    GameManager::setGameVariable(
+                        GameVar::VerticalSync, false
+                    );
+
                     geode::queueInMainThread([] {
                         utils::get<AppDelegate>()->toggleVerticalSync(false);
                     });
@@ -120,6 +195,8 @@ namespace eclipse::hacks::Global {
             }
         }
     };
-    #endif
+
+#endif
 }
+
 #endif
