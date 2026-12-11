@@ -3,6 +3,7 @@
 #include <imgui_internal.h>
 #include <modules/config/config.hpp>
 #include <modules/gui/imgui/imgui.hpp>
+#include <modules/gui/imgui/touch-drag.hpp>
 #include <modules/gui/theming/manager.hpp>
 
 namespace eclipse::gui::imgui {
@@ -105,7 +106,24 @@ namespace eclipse::gui::imgui {
         }
 
         // Allow moving the window
-        if (ImGui::IsMouseDragging(0) && ImGui::IsWindowHovered()) {
+        //
+        // On touch (see touch.cpp) the bridge asks for an absolute position, which
+        // we apply directly. On PC, ImGui moves the window itself while the mouse
+        // drags it, and we copy its position back so it stays there.
+        ImVec2 touchTarget;
+        if (auto* currentWindow = ImGui::GetCurrentWindow();
+            currentWindow && touchdrag::consume(currentWindow->ID, touchTarget)) {
+            // keep part of the window on screen so it can't be lost off the edge
+            constexpr float keepVisible = 60.f;
+            auto screen = ImGui::GetIO().DisplaySize;
+            touchTarget.x = ImClamp(touchTarget.x, keepVisible - m_size.x, screen.x - keepVisible);
+            touchTarget.y = ImClamp(touchTarget.y, 0.f, screen.y - keepVisible);
+
+            m_position = touchTarget;
+            m_drawPosition = m_position;
+
+            config::setTemp("draggingWindow", true);
+        } else if (ImGui::IsMouseDragging(0) && ImGui::IsWindowHovered()) {
             m_position = ImGui::GetWindowPos();
 
             m_drawPosition = m_position;

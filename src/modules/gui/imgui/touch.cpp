@@ -11,7 +11,10 @@
 // While ImGui owns a touch, dragging works like this:
 //  - vertical drag in a scrollable window -> scrolls the window
 //  - any other drag                       -> moves the window (from anywhere on it)
-// Sliders, text fields and the title bar / scrollbar keep their normal behavior.
+// Sliders and text fields keep their normal behavior, and so does the scrollbar.
+//
+// Moving a window is done by asking the window for an absolute position
+// (see touch-drag.hpp) instead of using ImGui's own mouse dragging.
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCTouchDispatcher.hpp>
@@ -24,6 +27,7 @@
 #include <imgui-cocos.hpp>
 
 #include <modules/gui/float-button.hpp>
+#include <modules/gui/imgui/touch-drag.hpp>
 
 #ifdef GEODE_IS_MOBILE
 
@@ -37,6 +41,7 @@ namespace {
     ImVec2 s_touchLast{0.f, 0.f};
     ImGuiID s_scrollWindowId = 0; // window that scrolls on a vertical drag (0 = none)
     ImGuiID s_moveWindowId = 0;   // root window that moves on a drag (0 = none)
+    ImVec2 s_moveWindowStart{0.f, 0.f}; // position of that window when the touch began
 
     ImGuiWindow* findWindowAt(ImVec2 pos) {
         auto* ctx = ImGui::GetCurrentContext();
@@ -65,6 +70,16 @@ namespace {
         s_touchMoving = false;
         s_scrollWindowId = 0;
         s_moveWindowId = 0;
+    }
+
+    void requestWindowMove(ImVec2 touchPos) {
+        eclipse::gui::imgui::touchdrag::set(
+            s_moveWindowId,
+            ImVec2(
+                s_moveWindowStart.x + (touchPos.x - s_touchStart.x),
+                s_moveWindowStart.y + (touchPos.y - s_touchStart.y)
+            )
+        );
     }
 }
 
@@ -110,8 +125,12 @@ class $modify(EclipseTouchDispatcher, CCTouchDispatcher) {
 
                 // window that moves if the user drags
                 if (auto* root = hit->RootWindow) {
-                    if (!(root->Flags & ImGuiWindowFlags_NoMove))
+                    constexpr auto noMoveFlags =
+                        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_Popup | ImGuiWindowFlags_Modal;
+                    if (!(root->Flags & noMoveFlags)) {
                         s_moveWindowId = root->ID;
+                        s_moveWindowStart = root->Pos;
+                    }
                 }
 
                 io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
@@ -136,6 +155,12 @@ class $modify(EclipseTouchDispatcher, CCTouchDispatcher) {
         io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
 
         if (type == CCTOUCHMOVED) {
+            // already moving the window: follow the finger
+            if (s_touchMoving) {
+                requestWindowMove(pos);
+                return;
+            }
+
             // already scrolling: move the content by the finger delta
             if (s_touchScrolling) {
                 float dy = pos.y - s_touchLast.y;
@@ -149,10 +174,9 @@ class $modify(EclipseTouchDispatcher, CCTouchDispatcher) {
             }
 
             // decide what this drag is, unless a widget (slider, text field...) is
-            // already using it or ImGui is already moving a window
+            // already using it
             auto* ctx = ImGui::GetCurrentContext();
-            if (!s_touchMoving && ctx && !ctx->MovingWindow &&
-                !io.WantTextInput && !ctx->ActiveIdHasBeenEditedBefore) {
+            if (ctx && !io.WantTextInput && !ctx->ActiveIdHasBeenEditedBefore) {
                 float dx = pos.x - s_touchStart.x;
                 float dy = pos.y - s_touchStart.y;
                 float threshold = io.DisplaySize.x * 0.012f;
@@ -170,13 +194,15 @@ class $modify(EclipseTouchDispatcher, CCTouchDispatcher) {
                     }
 
                     if (s_moveWindowId != 0) {
-                        // take over the press and drag the whole window
-                        if (auto* root = ImGui::FindWindowByID(s_moveWindowId)) {
-                            io.AddMousePosEvent(pos.x, pos.y);
-                            ImGui::StartMouseMovingWindow(root);
-                            s_touchMoving = true;
-                            return;
-                        }
+                        // cancel the press (so nothing is clicked and ImGui doesn't try to
+                        // drag the window itself) and move the whole window ourselves
+                        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+                        io.AddMouseButtonEvent(0, false);
+                        if (auto* root = ImGui::FindWindowByID(s_moveWindowId))
+                            ImGui::FocusWindow(root); // bring to front
+                        s_touchMoving = true;
+                        requestWindowMove(pos);
+                        return;
                     }
                 }
             }
@@ -186,7 +212,7 @@ class $modify(EclipseTouchDispatcher, CCTouchDispatcher) {
         }
 
         if (type == CCTOUCHENDED || type == CCTOUCHCANCELLED) {
-            if (!s_touchScrolling) {
+            if (!s_touchScrolling && !s_touchMoving) {
                 io.AddMousePosEvent(pos.x, pos.y);
                 io.AddMouseButtonEvent(0, false);
             }
