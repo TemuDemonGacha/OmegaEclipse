@@ -1,4 +1,3 @@
-
 #include "float-button.hpp"
 
 #include <algorithm>
@@ -298,7 +297,11 @@ namespace eclipse::gui {
 
         m_haveMoved = false;
         m_haveReleased = false;
+        m_shouldMove = false;
         m_holdPosition = touchPos;
+        // remember where on the button the finger grabbed it, so the button
+        // follows the finger without jumping
+        m_grabOffset = spritePos - touchPos;
 
         this->fadeIn();
         this->scaleDown();
@@ -330,17 +333,32 @@ namespace eclipse::gui {
         CCTouch* touch,
         CCEvent* event
     ) {
+        if (!m_sprite)
+            return;
+
         auto touchPos = this->convertToNodeSpace(
             touch->getLocation()
         );
 
-        if (!m_shouldMove &&
+        // small finger jitter shouldn't count as a drag
+        if (!m_haveMoved &&
             ccpDistance(touchPos, m_holdPosition) < MIN_MOVE_DISTANCE)
             return;
 
-        m_shouldMove = true;
         m_haveMoved = true;
-        m_holdPosition = touchPos;
+        m_shouldMove = false;
+
+        // follow the finger directly (no lag), keeping the grab offset
+        auto radius = getRadius();
+        auto winSize = utils::get<CCDirector>()->getWinSize();
+        auto newPos = touchPos + m_grabOffset;
+
+        newPos.x = std::clamp(newPos.x, radius, winSize.width - radius);
+        newPos.y = std::clamp(newPos.y, radius, winSize.height - radius);
+
+        m_sprite->setPosition(newPos);
+        config::set<float>("float-btn.x", newPos.x);
+        config::set<float>("float-btn.y", newPos.y);
     }
 
     void FloatingButton::registerWithTouchDispatcher() {

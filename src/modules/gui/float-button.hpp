@@ -27,6 +27,7 @@ namespace eclipse::gui {
         Function<void()> m_callback;
         cocos2d::CCSprite* m_sprite{}; // "main-sprite"
         cocos2d::CCPoint m_holdPosition{}; // last cursor/touch position
+        cocos2d::CCPoint m_grabOffset{}; // sprite position relative to the touch when it began
         float m_minOpacity = 0.2f;
         float m_maxOpacity = 0.9f;
         float m_postClickTimer = 0.f; // determines beginning of fadeOut after click
@@ -67,7 +68,9 @@ namespace eclipse::gui {
         void ccTouchEnded(cocos2d::CCTouch* touch, cocos2d::CCEvent* event) override;
         void ccTouchMoved(cocos2d::CCTouch* touch, cocos2d::CCEvent* event) override;
         void ccTouchCancelled(cocos2d::CCTouch* touch, cocos2d::CCEvent* event) override {
-            this->ccTouchEnded(touch, event);
+            // a cancelled touch must not toggle the menu
+            this->scaleUp();
+            this->fadeOut();
         }
 
         void registerWithTouchDispatcher() override;
