@@ -251,20 +251,10 @@ namespace eclipse::gui::imgui {
             .draw([this] {
                 if (!s_initialized) return;
 
-                // On mobile, the touch dispatcher hook in imgui-cocos only forwards a
-                // touch to ImGui when io.WantCaptureMouse is already true. A touchscreen
-                // has no hover, so that is never the case for the first touch and the
-                // menu would never see any taps. While the menu (or a popup) is open we
-                // block input so every touch goes to ImGui instead of the game.
-                #ifdef GEODE_IS_MOBILE
-                bool blockInput = m_isOpened || !m_popups.empty();
-                ImGuiCocos::get().setInputMode(
-                    blockInput ? ImGuiCocos::InputMode::Blocking
-                               : ImGuiCocos::InputMode::Default
-                );
-                #else
+                // Keep the default input mode: touches over ImGui windows are routed
+                // to ImGui by the touch bridge in touch.cpp, everything else goes to
+                // the game (and the floating button).
                 ImGuiCocos::get().setInputMode(ImGuiCocos::InputMode::Default);
-                #endif
 
                 draw();
                 drawFinished();
@@ -286,42 +276,6 @@ namespace eclipse::gui::imgui {
         m_insideDraw = true;
         if (m_theme) m_theme->update();
         if (m_layout) m_layout->draw();
-
-        // While the menu is open on mobile, input is blocked (see init), which also
-        // blocks the floating button. Draw a close button in ImGui so the menu can
-        // still be closed with a tap.
-        #ifdef GEODE_IS_MOBILE
-        if (m_isOpened) {
-            auto closeScale = static_cast<float>(ThemeManager::get()->getGlobalScale());
-            auto& io = ImGui::GetIO();
-            float pad = 12.f * closeScale;
-            float btnSize = 56.f * closeScale;
-
-            ImGui::SetNextWindowPos(
-                ImVec2(io.DisplaySize.x - pad, pad), ImGuiCond_Always, ImVec2(1.f, 0.f)
-            );
-
-            constexpr ImGuiWindowFlags closeFlags =
-                ImGuiWindowFlags_NoDecoration |
-                ImGuiWindowFlags_AlwaysAutoResize |
-                ImGuiWindowFlags_NoSavedSettings |
-                ImGuiWindowFlags_NoFocusOnAppearing |
-                ImGuiWindowFlags_NoNav |
-                ImGuiWindowFlags_NoMove;
-
-            if (ImGui::Begin("##eclipse-mobile-close", nullptr, closeFlags)) {
-                if (ImGui::Button("X", ImVec2(btnSize, btnSize))) {
-                    queueAfterDrawing([] {
-                        Engine::get().toggle();
-                        config::save();
-                        ThemeManager::get()->saveTheme();
-                    });
-                }
-            }
-            ImGui::End();
-        }
-        #endif
-
         renderPopups();
         #ifdef ECLIPSE_DEBUG_BUILD
         showTracingPopup();
