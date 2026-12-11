@@ -1,10 +1,19 @@
 #include "tabbed.hpp"
+#include <algorithm>
 #include <utils.hpp>
 #include <modules/config/config.hpp>
 #include <modules/gui/gui.hpp>
 #include <modules/gui/components/base-component.hpp>
 #include <modules/gui/imgui/imgui.hpp>
 #include <modules/gui/theming/manager.hpp>
+
+namespace {
+    // Windows have never been placed (or all sit on the same spot): stack them once
+    // so none of them is hidden under another, even with auto-stacking turned off.
+    bool s_tabbedNeedsInitialStack = false;
+    // used to save the window positions as soon as a drag ends
+    bool s_tabbedWasDragging = false;
+}
 
 namespace eclipse::gui::imgui {
 
@@ -24,6 +33,7 @@ namespace eclipse::gui::imgui {
         }
 
         // Load saved window states
+        size_t restored = 0;
         {
             auto windowStates = config::get("windows", std::vector<matjson::Value>());
             for (auto &windowState: windowStates) {
@@ -34,6 +44,20 @@ namespace eclipse::gui::imgui {
                 if (window != m_windows.end()) {
                     window->applyJson(windowState);
                     window->setDrawPosition(window->getPosition());
+                    ++restored;
+                }
+            }
+        }
+
+        // Some windows have no saved position, or two windows share the same one
+        s_tabbedNeedsInitialStack = restored < m_windows.size();
+        for (size_t i = 0; i < m_windows.size() && !s_tabbedNeedsInitialStack; ++i) {
+            for (size_t j = i + 1; j < m_windows.size(); ++j) {
+                auto const& a = m_windows[i].getPosition();
+                auto const& b = m_windows[j].getPosition();
+                if (a.x == b.x && a.y == b.y) {
+                    s_tabbedNeedsInitialStack = true;
+                    break;
                 }
             }
         }
@@ -103,11 +127,47 @@ namespace eclipse::gui::imgui {
             window.draw();
         }
 
+        if (Engine::get().isToggled() && m_actions.empty()) {
+            // Bring back any window that ended up outside the screen
+            auto screenSize = ImGui::GetIO().DisplaySize;
+            for (auto& window : m_windows) {
+                auto pos = window.getPosition();
+                auto size = window.getSize();
+                bool lost = pos.x + size.x < 40.f || pos.y + size.y < 40.f ||
+                            pos.x > screenSize.x - 40.f || pos.y > screenSize.y - 40.f;
+                if (!lost) continue;
+
+                ImVec2 fixedPos(
+                    std::clamp(pos.x, 0.f, std::max(0.f, screenSize.x - 60.f)),
+                    std::clamp(pos.y, 0.f, std::max(0.f, screenSize.y - 60.f))
+                );
+                window.setPosition(fixedPos);
+                window.setDrawPosition(fixedPos);
+            }
+
+            // One-time stack so every window is visible and none is hidden under another
+            if (s_tabbedNeedsInitialStack) {
+                s_tabbedNeedsInitialStack = false;
+                stackWindows();
+            }
+        }
+
         // Auto reset window positions
         auto isDragging = config::getTemp<"draggingWindow">(false);
         auto stackEnabled = config::get<"menu.stackWindows", bool>(true);
         if (m_actions.empty() && !isDragging && stackEnabled)
             stackWindows();
+
+        // Save the window positions as soon as a drag ends (they used to be saved
+        // only when the menu was closed, so they were lost if the game was killed)
+        if (s_tabbedWasDragging && !isDragging) {
+            std::vector<matjson::Value> windowStates;
+            for (auto& window : m_windows) {
+                windowStates.push_back(window);
+            }
+            config::set("windows", windowStates);
+        }
+        s_tabbedWasDragging = isDragging;
 
         // Reset dragging state
         config::setTemp("draggingWindow", false);

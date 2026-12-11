@@ -1,4 +1,3 @@
-
 #include <modules/config/config.hpp>
 #include <modules/gui/gui.hpp>
 #include <modules/gui/components/float-toggle.hpp>
@@ -13,12 +12,17 @@ constexpr float MAX_FPS = 100000.f;
 #include <Geode/modify/GameManager.hpp>
 #endif
 
+#ifdef GEODE_IS_ANDROID
+#include <Geode/modify/CCScheduler.hpp>
+#include <chrono>
+#endif
+
 namespace eclipse::hacks::Global {
 
     class $hack(FPSBypass) {
     public:
 
-#ifdef GEODE_IS_WINDOWS
+#if defined(GEODE_IS_WINDOWS)
 
         static void updateRefreshRate() {
             auto* gm = utils::get<GameManager>();
@@ -37,6 +41,25 @@ namespace eclipse::hacks::Global {
             gm->m_customFPSTarget = actualFPS;
 
             float frameTime = 1.f / (enabled ? actualFPS : 60.f);
+            utils::get<cocos2d::CCDirector>()->setAnimationInterval(frameTime);
+        }
+
+#elif defined(GEODE_IS_ANDROID)
+
+        // Android has no SDL mod, so (like on Windows) the frame rate is set
+        // straight on the director. The real limit is the screen's refresh rate.
+        static void updateRefreshRate() {
+            bool enabled = config::get<bool>(
+                "global.fpsbypass.toggle", false
+            );
+
+            float value = config::get<float>(
+                "global.fpsbypass", 60.f
+            );
+
+            float actualFPS = std::clamp(value, MIN_FPS, MAX_FPS);
+
+            double frameTime = 1.0 / (enabled ? actualFPS : 60.f);
             utils::get<cocos2d::CCDirector>()->setAnimationInterval(frameTime);
         }
 
@@ -91,13 +114,13 @@ namespace eclipse::hacks::Global {
                 if (config::get<bool>("global.fpsbypass.toggle", false)) {
                     config::setTemp("global.vsync", false);
 
-#ifdef GEODE_IS_WINDOWS
+#if defined(GEODE_IS_WINDOWS)
                     utils::get<GameManager>()->setGameVariable(
                         GameVar::VerticalSync, false
                     );
 
                     utils::get<AppDelegate>()->toggleVerticalSync(false);
-#else
+#elif !defined(GEODE_IS_ANDROID)
                     auto sdl = geode::Loader::get()->getInstalledMod("zmx.sdl");
 
                     if (sdl && sdl->isLoaded())
@@ -113,7 +136,7 @@ namespace eclipse::hacks::Global {
         }
 
         void lateInit() override {
-#ifdef GEODE_IS_WINDOWS
+#if defined(GEODE_IS_WINDOWS)
 
             auto* gm = utils::get<GameManager>();
 
@@ -125,6 +148,10 @@ namespace eclipse::hacks::Global {
 
             config::set("global.fpsbypass", value);
             config::set("global.fpsbypass.toggle", enabled);
+
+#elif defined(GEODE_IS_ANDROID)
+
+            // nothing to read from the game here: the saved config is the source
 
 #else
 
@@ -193,6 +220,29 @@ namespace eclipse::hacks::Global {
                     });
                 }
             }
+        }
+    };
+
+#endif
+
+#ifdef GEODE_IS_ANDROID
+
+    // The game can reset the animation interval to 60 FPS (for example when the
+    // app comes back to the foreground), so re-apply ours about once a second.
+    class $modify(FPSBypassAndroidScheduler, cocos2d::CCScheduler) {
+        void update(float dt) {
+            cocos2d::CCScheduler::update(dt);
+
+            static auto lastApply = std::chrono::steady_clock::now();
+            auto now = std::chrono::steady_clock::now();
+            if (now - lastApply < std::chrono::seconds(1))
+                return;
+            lastApply = now;
+
+            if (!config::get<bool>("global.fpsbypass.toggle", false))
+                return;
+
+            FPSBypass::updateRefreshRate();
         }
     };
 
