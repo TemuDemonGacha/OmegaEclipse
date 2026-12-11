@@ -51,6 +51,14 @@ namespace eclipse::gui {
         void beginUnload();
         void finishReload();
 
+        /// Where the button currently is (world coordinates), its radius and its sprite.
+        /// Used to draw the button again above the ImGui menu.
+        /// Returns false if the button isn't visible.
+        bool getOverlayInfo(cocos2d::CCPoint& center, float& radius, cocos2d::CCSprite*& sprite);
+
+        /// Whether a touch at this world position is on the button.
+        bool containsTouch(cocos2d::CCPoint const& worldPos);
+
     protected:
         static FloatingButton* create();
         cocos2d::CCSprite* createSprite() const;

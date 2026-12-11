@@ -1,11 +1,14 @@
 #include "imgui.hpp"
 
+#include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <imgui-cocos.hpp>
 #include <utils.hpp>
 #include <asp/fs/fs.hpp>
 #include <misc/cpp/imgui_stdlib.h>
 #include <modules/config/config.hpp>
+#include <modules/gui/float-button.hpp>
 #include <modules/gui/gui.hpp>
 #include <modules/gui/components/base-component.hpp>
 #include <modules/gui/theming/manager.hpp>
@@ -276,6 +279,59 @@ namespace eclipse::gui::imgui {
         m_insideDraw = true;
         if (m_theme) m_theme->update();
         if (m_layout) m_layout->draw();
+
+        #ifdef ECLIPSE_USE_FLOATING_BUTTON
+        // The floating button is a Cocos node, which is always drawn below ImGui.
+        // While the menu is open, draw the button again on top of it so it stays
+        // visible and can be tapped to close the menu (touch.cpp routes touches on
+        // the button to the game, even if a window is under it).
+        if (m_isOpened) {
+            cocos2d::CCPoint center;
+            float radius = 0.f;
+            cocos2d::CCSprite* sprite = nullptr;
+
+            auto* button = FloatingButton::get();
+            if (button && button->getOverlayInfo(center, radius, sprite)) {
+                auto c = ImGuiCocos::cocosToFrame(center);
+                auto edge = ImGuiCocos::cocosToFrame(cocos2d::CCPoint(center.x + radius, center.y));
+                float r = std::fabs(edge.x - c.x);
+
+                if (r > 1.f) {
+                    auto* dl = ImGui::GetForegroundDrawList();
+                    bool drewImage = false;
+
+                    if (sprite && sprite->getTexture()) {
+                        auto quad = sprite->getQuad();
+                        auto glName = sprite->getTexture()->getName();
+                        #if IMGUI_VERSION_NUM >= 19140
+                        ImTextureID texId = static_cast<ImTextureID>(glName);
+                        #else
+                        ImTextureID texId = reinterpret_cast<ImTextureID>(static_cast<std::uintptr_t>(glName));
+                        #endif
+
+                        dl->AddImage(
+                            texId,
+                            ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r),
+                            ImVec2(quad.tl.texCoords.u, quad.tl.texCoords.v),
+                            ImVec2(quad.br.texCoords.u, quad.br.texCoords.v)
+                        );
+                        drewImage = true;
+                    }
+
+                    if (!drewImage) {
+                        // fallback if the texture isn't available: a plain round button with an X
+                        float thickness = std::max(2.f, r * 0.12f);
+                        float k = r * 0.38f;
+                        dl->AddCircleFilled(c, r, IM_COL32(20, 20, 20, 230), 48);
+                        dl->AddCircle(c, r, IM_COL32(255, 255, 255, 240), 48, thickness);
+                        dl->AddLine(ImVec2(c.x - k, c.y - k), ImVec2(c.x + k, c.y + k), IM_COL32(255, 255, 255, 255), thickness);
+                        dl->AddLine(ImVec2(c.x - k, c.y + k), ImVec2(c.x + k, c.y - k), IM_COL32(255, 255, 255, 255), thickness);
+                    }
+                }
+            }
+        }
+        #endif
+
         renderPopups();
         #ifdef ECLIPSE_DEBUG_BUILD
         showTracingPopup();

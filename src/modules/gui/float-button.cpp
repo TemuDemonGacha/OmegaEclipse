@@ -50,6 +50,28 @@ namespace eclipse::gui {
         m_reloading = nullptr;
     }
 
+    bool FloatingButton::getOverlayInfo(
+        CCPoint& center,
+        float& radius,
+        CCSprite*& sprite
+    ) {
+        if (!m_sprite || !this->isVisible() || shouldHide())
+            return false;
+
+        center = this->convertToWorldSpace(m_sprite->getPosition());
+        radius = getRadius();
+        sprite = m_sprite;
+        return true;
+    }
+
+    bool FloatingButton::containsTouch(CCPoint const& worldPos) {
+        if (!m_sprite || !this->isVisible() || shouldHide())
+            return false;
+
+        auto touchPos = this->convertToNodeSpace(worldPos);
+        return ccpDistance(touchPos, m_sprite->getPosition()) <= getRadius();
+    }
+
     FloatingButton* FloatingButton::create() {
         auto ret = new FloatingButton();
 
